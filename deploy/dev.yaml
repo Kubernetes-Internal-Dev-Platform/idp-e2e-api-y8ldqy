@@ -1,0 +1,6 @@
+# Development settings for idp-e2e-api-y8ldqy. Released together with the image.
+replicas: 2
+hostname: idp-e2e-api-y8ldqy.idp.localhost
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {cpu: 500m, memory: 192Mi}

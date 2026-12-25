@@ -1,0 +1,8 @@
+# Written by the platform and used for upgrades. Do not edit.
+_commit: v1.3.0
+_src_path: https://github.com/hassanahsan843-pixel/Kubernetes-Internal-Developer-Platform-.git
+description: ''
+service: idp-e2e-api-y8ldqy
+team: platform-samples
+template: fastapi
+tier: 3

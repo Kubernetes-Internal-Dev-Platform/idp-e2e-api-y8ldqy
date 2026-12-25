@@ -1,0 +1,10 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {}
+jobs:
+  ci:
+    uses: hassanahsan843-pixel/Kubernetes-Internal-Developer-Platform-/.github/workflows/service-ci.yml@e7e3fdb39cf84eb0d6ad6d636d238d084d0f7a6e
+    permissions: {contents: read, packages: write, id-token: write}
+    with: {service: "idp-e2e-api-y8ldqy", path: "."}

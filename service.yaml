@@ -1,0 +1,7 @@
+# Who owns this service and how critical it is.
+name: idp-e2e-api-y8ldqy
+description: ""
+team: platform-samples
+tier: 3
+runtime: python
+template: fastapi

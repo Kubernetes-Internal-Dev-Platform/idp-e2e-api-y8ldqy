@@ -1,0 +1,86 @@
+"""HTTP API with health probes, metrics, traces and JSON logs."""
+
+import logging
+import re
+import time
+import uuid
+
+from fastapi import FastAPI, Request, Response
+from opentelemetry.trace import StatusCode
+from prometheus_client import Counter, Histogram
+from prometheus_client.exposition import choose_encoder
+from prometheus_client.registry import REGISTRY
+
+from app import telemetry
+from app.telemetry import REQUEST_ID, VERSION
+
+telemetry.start()
+log = logging.getLogger("app")
+QUIET = {"/metrics", "/livez", "/readyz", "/startupz"}
+METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+
+REQUESTS = Counter("http_requests_total", "HTTP requests", ["method", "route", "code"])
+LATENCY = Histogram("http_request_duration_seconds", "HTTP request duration", ["method", "route"])
+
+# FastAPI's own traces include the query string, which can hold secrets. Ours do not.
+OWN = {"tracing": False, "metrics": False, "logs": False}
+app = FastAPI(title="idp-e2e-api-y8ldqy", version=VERSION, telemetry=OWN)
+
+
+@app.middleware("http")
+async def measure(request: Request, call_next):
+    if request.url.path in QUIET:
+        return await call_next(request)
+    # A caller can invent methods. Each one would otherwise become a new series.
+    method = request.method if request.method in METHODS else "OTHER"
+    # Reuse the caller's ID, so one request can be followed across services.
+    given = request.headers.get("x-request-id", "")
+    request_id = given if re.fullmatch(r"[A-Za-z0-9-]{8,64}", given) else uuid.uuid4().hex
+    REQUEST_ID.set(request_id)
+    start, code = time.perf_counter(), 500  # An unhandled exception reaches the client as a 500.
+    with telemetry.server_span(method, request.headers) as span:
+        try:
+            response = await call_next(request)
+            code = response.status_code
+            response.headers["X-App-Version"] = VERSION
+            response.headers["X-Request-ID"] = request_id
+            return response
+        except Exception:
+            log.exception("request failed")  # with the trace ID, unlike the server's own message
+            raise
+        finally:
+            seconds = time.perf_counter() - start
+            # Use the route template, not the raw path, to keep label values bounded.
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            span.update_name(f"{method} {route}")
+            span.set_attributes({"http.request.method": method, "http.route": route,
+                                 "http.response.status_code": code,
+                                 "request.id": request_id})  # fmt: skip
+            # Links the numbers to one example, which the platform is sure to have kept.
+            example = None
+            if code >= 500 or seconds > telemetry.SLOW_SECONDS:
+                example = {"trace_id": telemetry.trace_id()}
+            if code >= 500:
+                span.set_status(StatusCode.ERROR)
+                log.error("%s %s answered %s", method, route, code)
+            REQUESTS.labels(method, route, str(code)).inc(exemplar=example)
+            LATENCY.labels(method, route).observe(seconds, exemplar=example)
+
+
+@app.get("/livez")
+@app.get("/readyz")
+@app.get("/startupz")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics(request: Request) -> Response:
+    encode, kind = choose_encoder(request.headers.get("accept", ""))
+    return Response(encode(REGISTRY), headers={"Content-Type": kind})
+
+
+@app.get("/hello/{name}")
+def hello(name: str) -> dict[str, str]:
+    """An example. Replace it with your own routes."""
+    return {"message": f"Hello, {name}"}

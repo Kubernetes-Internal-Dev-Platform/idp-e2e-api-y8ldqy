@@ -83,4 +83,4 @@ def metrics(request: Request) -> Response:
 @app.get("/hello/{name}")
 def hello(name: str) -> dict[str, str]:
     """An example. Replace it with your own routes."""
-    return {"message": f"Hello, {name}"}
+    return {"message": f"Hello, {name} (6604d5)"}

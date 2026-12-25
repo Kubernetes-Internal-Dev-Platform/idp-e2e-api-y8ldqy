@@ -35,7 +35,7 @@ def test_health(path):
 
 def test_hello():
     response = client.get("/hello/Ada")
-    assert response.json() == {"message": "Hello, Ada"}
+    assert response.json() == {"message": "Hello, Ada (6604d5)"}
     assert response.headers["X-App-Version"] == "dev"
 
 
